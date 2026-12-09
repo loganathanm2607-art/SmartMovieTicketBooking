@@ -13,17 +13,19 @@ if [ -z "$DB_HOST" ]; then
 
   mariadbd --user=mysql \
     --datadir=/var/lib/mysql \
+    --skip-networking=0 \
     --bind-address=127.0.0.1 \
     --port=3306 \
+    --socket=/run/mysqld/mysqld.sock \
     --innodb-buffer-pool-size=24M \
     --key-buffer-size=4M \
     --max-connections=25 \
     --performance-schema=OFF \
     --skip-name-resolve &
 
-  # Wait up to 30s for MariaDB to listen
+  # Wait up to 30s for MariaDB TCP port 3306 to accept connections
   i=0
-  while ! mariadb-admin ping --host=127.0.0.1 --port=3306 --silent 2>/dev/null; do
+  while ! mariadb-admin ping --protocol=tcp --host=127.0.0.1 --port=3306 --silent 2>/dev/null; do
     i=$((i + 1))
     if [ "$i" -ge 30 ]; then
       echo "[Entrypoint] MariaDB failed to start within 30s"
@@ -33,7 +35,7 @@ if [ -z "$DB_HOST" ]; then
   done
 
   # Create TCP user compatible with mysql-connector-j 8.4
-  mariadb -u root <<'SQL'
+  mariadb --socket=/run/mysqld/mysqld.sock -u root <<'SQL'
 CREATE USER IF NOT EXISTS 'smartmovie'@'127.0.0.1' IDENTIFIED VIA mysql_native_password USING PASSWORD('smartmovie123');
 CREATE USER IF NOT EXISTS 'smartmovie'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('smartmovie123');
 GRANT ALL PRIVILEGES ON *.* TO 'smartmovie'@'127.0.0.1' WITH GRANT OPTION;
