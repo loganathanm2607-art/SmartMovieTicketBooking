@@ -6,19 +6,22 @@ import java.sql.*;
  */
 public class DatabaseConnection {
 
+    private static String jdbcParams() {
+        boolean useSsl = Boolean.parseBoolean(AppConfig.get("db.ssl", "false").trim());
+        return "?useSSL=" + useSsl + "&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+    }
+
     public static String getServerUrl() {
         String host = AppConfig.get("db.host", "localhost");
         String port = AppConfig.get("db.port", "3306");
-        return "jdbc:mysql://" + host + ":" + port
-                + "/?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+        return "jdbc:mysql://" + host + ":" + port + "/" + jdbcParams();
     }
 
     public static String getDatabaseUrl() {
         String host = AppConfig.get("db.host", "localhost");
         String port = AppConfig.get("db.port", "3306");
         String dbName = AppConfig.get("db.name", "movie_ticket_db");
-        return "jdbc:mysql://" + host + ":" + port + "/" + dbName
-                + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+        return "jdbc:mysql://" + host + ":" + port + "/" + dbName + jdbcParams();
     }
 
     public static Connection getConnection() throws SQLException {
@@ -42,10 +45,12 @@ public class DatabaseConnection {
         String password = AppConfig.get("db.password", "");
         String dbName = AppConfig.get("db.name", "movie_ticket_db");
 
-        // 1. Create database if it does not exist
+        // 1. Create database if it does not exist (skip gracefully if cloud DB user lacks CREATE DATABASE privilege)
         try (Connection serverConn = DriverManager.getConnection(getServerUrl(), user, password);
              Statement st = serverConn.createStatement()) {
             st.executeUpdate("CREATE DATABASE IF NOT EXISTS `" + dbName + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        } catch (SQLException ignored) {
+            // Managed cloud MySQL providers (e.g., Aiven/Clever Cloud) often pre-create the schema
         }
 
         // 2. Create all 8 tables inside movie_ticket_db
