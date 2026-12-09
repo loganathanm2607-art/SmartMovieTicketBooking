@@ -1,0 +1,17 @@
+# Compiled Java bytecode
+build/
+*.class
+
+# Local MySQL runtime data directory (do not push binary database files)
+database/mysql_data/
+
+# Generated runtime outputs
+tickets/*.pdf
+reports/*.csv
+
+# IDE / OS files
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
