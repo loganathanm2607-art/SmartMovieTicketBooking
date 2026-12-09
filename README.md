@@ -69,3 +69,21 @@ run.bat
 - **Blue RFID Keychain UID:** `A2 30 24 07` (linked to Priya Nair, demo PIN `1234`)
 - You can edit or add new RFID UIDs anytime in the **RFID & ESP32 Setup** tab or `config.properties`.
 - If hardware is not connected yet, use the **Simulate White / Blue Card** buttons in the app to test the complete MySQL transaction and PDF ticket workflow.
+
+---
+
+## Web App & Cloud Deployment (Browser COM Port Support)
+
+This project also includes a **Java HTTP Web Server (`WebServer.java`)** + **Web UI (`web/`)** supporting the browser **Web Serial API** (Chrome / Edge) so you can plug in your ESP32 via USB and pick your available COM port (`COM3`) directly from the web browser!
+
+### Run Web App Locally
+1. Start MySQL (`database\start-local-mysql.bat`).
+2. Double-click `run-web.bat` (or run `java -cp "build;libraries\*" WebServer`).
+3. Open **http://localhost:8080** in **Google Chrome** or **Microsoft Edge**.
+4. Click **Connect COM Port (USB)** in the top bar and select your ESP32 (`USB-SERIAL CH340 (COM3)`).
+
+### Deploy to Cloud (Render / Railway via Docker)
+1. Provision a free managed MySQL database (e.g., Aiven / Railway / Clever Cloud).
+2. Connect this GitHub repo to **Render** or **Railway** using the included `Dockerfile`.
+3. Set environment variables: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
+4. Open the deployed `https://...` URL in Chrome/Edge and click **Connect COM Port (USB)** to link your laptop's ESP32 over Web Serial!

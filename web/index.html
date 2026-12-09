@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Movie Ticket Booking System (RFID + Java + MySQL)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- LOGIN VIEW -->
+  <section id="loginView" class="login-wrapper">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="badge">ESP32 + RC522 RFID + MYSQL</span>
+        <h1>Smart Movie Ticket Booking System</h1>
+        <p>Final-Year Java Full-Stack &amp; IoT Web Application.</p>
+        <ul>
+          <li>Interactive Theatre Seat Map &amp; Showtimes</li>
+          <li>Direct Browser USB COM Port Connection (Web Serial) + jSerialComm</li>
+          <li>Atomic MySQL Transactions &amp; PDF Tickets</li>
+          <li>Live Sales &amp; Booking Reports</li>
+        </ul>
+        <div class="demo-hint">
+          <strong>Demo Admin:</strong> <code>admin</code> / <code>admin123</code>
+        </div>
+      </div>
+      <form id="loginForm" class="login-form">
+        <h2>Admin Sign In</h2>
+        <p class="muted">Sign in to manage movies, RFID cards, and ticket bookings</p>
+        <label>Username
+          <input type="text" id="loginUser" value="admin" required />
+        </label>
+        <label>Password
+          <input type="password" id="loginPass" value="admin123" required />
+        </label>
+        <div id="loginError" class="error-text"></div>
+        <button type="submit" class="btn btn-primary full-width">Login to Dashboard</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- APP SHELL -->
+  <div id="appShell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand-box">
+        <div class="brand-title">SMART CINEMA</div>
+        <div class="brand-sub">RFID Web Portal</div>
+      </div>
+      <nav class="nav-list">
+        <button class="nav-btn active" data-page="dashboard">Dashboard</button>
+        <button class="nav-btn" data-page="movies">Movie Management</button>
+        <button class="nav-btn" data-page="booking">Book Ticket (RFID)</button>
+        <button class="nav-btn" data-page="rfid">RFID &amp; COM Port</button>
+        <button class="nav-btn" data-page="tickets">Digital Tickets</button>
+        <button class="nav-btn" data-page="reports">Reports &amp; Sales</button>
+      </nav>
+      <button id="logoutBtn" class="btn btn-danger full-width">Logout</button>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div id="welcomeText" class="welcome-text">Welcome, Admin</div>
+        <div class="topbar-actions">
+          <span id="serialBadge" class="status-pill disconnected">ESP32: Not Connected</span>
+          <button id="topConnectWebSerialBtn" class="btn btn-primary">Connect COM Port (USB)</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- DASHBOARD PAGE -->
+        <section id="page-dashboard" class="page">
+          <div class="page-head">
+            <h2>Dashboard Overview</h2>
+            <button id="refreshDashboardBtn" class="btn btn-outline">Refresh</button>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-card border-blue"><span>Total Movies</span><strong id="kpiMovies">0</strong></div>
+            <div class="kpi-card border-green"><span>Total Bookings</span><strong id="kpiBookings">0</strong></div>
+            <div class="kpi-card border-sky"><span>Available Seats</span><strong id="kpiSeats">0</strong></div>
+            <div class="kpi-card border-purple"><span>Registered RFID Cards</span><strong id="kpiCards">0</strong></div>
+          </div>
+          <div class="card">
+            <h3>Recent Bookings</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Booking ID</th><th>Customer</th><th>Movie</th><th>Show</th>
+                    <th>Seats</th><th>RFID UID</th><th>Status</th><th>Amount</th><th>Date</th>
+                  </tr>
+                </thead>
+                <tbody id="recentBookingsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- MOVIES PAGE -->
+        <section id="page-movies" class="page hidden">
+          <div class="page-head">
+            <h2>Movie Management</h2>
+            <button id="refreshMoviesBtn" class="btn btn-outline">Refresh</button>
+          </div>
+          <div class="split-2">
+            <form id="movieForm" class="card form-stack">
+              <h3>Movie Details</h3>
+              <input type="hidden" id="movieId" />
+              <label>Movie Name <input type="text" id="movieName" required /></label>
+              <label>Language <input type="text" id="movieLanguage" required placeholder="English / Hindi / Tamil" /></label>
+              <label>Duration (minutes) <input type="number" id="movieDuration" required min="1" /></label>
+              <label>Genre <input type="text" id="movieGenre" value="Drama" /></label>
+              <label>Show Time <input type="text" id="movieShowTime" required placeholder="10:30 AM" /></label>
+              <label>Ticket Price (Rs.) <input type="number" id="moviePrice" required min="1" step="0.01" /></label>
+              <label>Poster Path <input type="text" id="moviePoster" value="images/poster_default.png" /></label>
+              <div class="btn-row">
+                <button type="submit" class="btn btn-primary">Save Movie</button>
+                <button type="button" id="clearMovieBtn" class="btn btn-outline">Clear</button>
+              </div>
+            </form>
+            <div class="card">
+              <h3>All Movies</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>ID</th><th>Poster</th><th>Name</th><th>Language</th><th>Duration</th><th>Show</th><th>Price</th><th>Actions</th></tr>
+                  </thead>
+                  <tbody id="moviesTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- BOOKING PAGE -->
+        <section id="page-booking" class="page hidden">
+          <div class="page-head">
+            <h2>Movie Ticket Booking &amp; RFID Verification</h2>
+            <button id="refreshBookingBtn" class="btn btn-outline">Refresh</button>
+          </div>
+          <div class="booking-layout">
+            <div class="card form-stack">
+              <div class="poster-row">
+                <img id="bookingPoster" src="images/poster_default.png" alt="Poster" class="poster-img" />
+                <div class="form-stack flex-1">
+                  <label>Select Movie <select id="bookMovieSelect"></select></label>
+                  <label>Select Show Time <select id="bookShowSelect"></select></label>
+                  <label>Customer <select id="bookCustomerSelect"></select></label>
+                </div>
+              </div>
+              <label>Payment Method
+                <select id="bookPaymentMethod">
+                  <option value="RFID_WALLET">RFID_WALLET</option>
+                  <option value="CARD">CARD</option>
+                  <option value="CASH">CASH</option>
+                  <option value="UPI">UPI</option>
+                </select>
+              </label>
+              <div class="summary-box">
+                <div><span>Ticket Price:</span><strong id="bookUnitPrice">Rs. 0.00</strong></div>
+                <div><span>Available Seats:</span><strong id="bookAvailableSeats">0 / 0</strong></div>
+                <div><span>Selected Seats:</span><strong id="bookSelectedSeats">None</strong></div>
+                <div><span>Total Payable:</span><strong id="bookTotalPrice" class="price-big">Rs. 0.00</strong></div>
+              </div>
+              <button id="confirmBookingBtn" class="btn btn-primary full-width">Confirm Booking &amp; Scan RFID</button>
+              <button id="cancelScanBtn" class="btn btn-outline full-width hidden">Cancel Waiting for Scan</button>
+              <button id="openBookedTicketBtn" class="btn btn-success full-width hidden">View / Download PDF Ticket</button>
+            </div>
+
+            <div class="right-col">
+              <div class="card">
+                <div class="page-head">
+                  <h3>Select Seats</h3>
+                  <span class="muted">White = Available | Blue = Selected | Grey = Booked</span>
+                </div>
+                <div class="screen-bar">CINEMA SCREEN</div>
+                <div id="seatGrid" class="seat-grid"></div>
+              </div>
+
+              <div class="card">
+                <div class="page-head">
+                  <h3>RFID Scan &amp; Verification Status</h3>
+                  <div class="btn-row">
+                    <button type="button" id="simWhiteBtn" class="btn btn-outline btn-sm">Simulate White (09 AF 00 07)</button>
+                    <button type="button" id="simBlueBtn" class="btn btn-outline btn-sm">Simulate Blue (A2 30 24 07)</button>
+                  </div>
+                </div>
+                <div class="rfid-status-grid">
+                  <div><span>RFID Card Detected:</span><strong id="outRfidDetected">Idle - Select seats and click Confirm</strong></div>
+                  <div><span>Card UID:</span><strong id="outCardUid">-</strong></div>
+                  <div><span>Customer Name:</span><strong id="outCustomerName">-</strong></div>
+                  <div><span>Booking Status:</span><strong id="outBookingStatus">-</strong></div>
+                  <div><span>Movie Name:</span><strong id="outMovieName">-</strong></div>
+                  <div><span>Seat Number:</span><strong id="outSeatNumber">-</strong></div>
+                  <div><span>Booking ID:</span><strong id="outBookingId">-</strong></div>
+                  <div><span>COM Port Mode:</span><strong id="outPortMode">Ready</strong></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RFID & SERIAL PAGE -->
+        <section id="page-rfid" class="page hidden">
+          <div class="page-head">
+            <h2>RFID Card &amp; COM Port Manager</h2>
+            <span class="warn-text">Note: UID alone is not secure auth; pair with DB verification &amp; optional PIN.</span>
+          </div>
+
+          <div class="card">
+            <h3>1. Connect ESP32 COM Port</h3>
+            <div class="com-grid">
+              <div class="com-box">
+                <strong>Option A: Browser USB COM Port (Works Localhost &amp; Cloud HTTPS in Chrome/Edge)</strong>
+                <div class="btn-row">
+                  <button id="webSerialConnectBtn" class="btn btn-primary">Connect COM Port (Browser)</button>
+                  <button id="webSerialDisconnectBtn" class="btn btn-danger">Disconnect</button>
+                </div>
+              </div>
+              <div class="com-box">
+                <strong>Option B: Local Java Server COM Port (jSerialComm when running on this laptop)</strong>
+                <div class="btn-row">
+                  <select id="serverPortSelect"></select>
+                  <button id="refreshServerPortsBtn" class="btn btn-outline">Refresh Ports</button>
+                  <button id="connectServerPortBtn" class="btn btn-primary">Connect</button>
+                  <button id="disconnectServerPortBtn" class="btn btn-danger">Disconnect</button>
+                </div>
+              </div>
+            </div>
+            <pre id="serialMonitor" class="serial-log">Serial monitor ready. Connect ESP32 on COM3 (115200 baud)...</pre>
+          </div>
+
+          <div class="split-2">
+            <div class="card form-stack">
+              <h3>2. Register / Update RFID Card</h3>
+              <form id="rfidCardForm" class="form-stack">
+                <label>RFID Card UID <input type="text" id="rfidUidInput" required placeholder="09 AF 00 07" /></label>
+                <label>Card Label <input type="text" id="rfidLabelInput" required placeholder="White RFID Card" /></label>
+                <label>Linked Customer <select id="rfidCustomerSelect"></select></label>
+                <label>Status
+                  <select id="rfidStatusSelect">
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="BLOCKED">BLOCKED</option>
+                    <option value="UNASSIGNED">UNASSIGNED</option>
+                  </select>
+                </label>
+                <label>Card PIN (Optional) <input type="password" id="rfidPinInput" placeholder="Leave blank to keep existing" /></label>
+                <label class="inline-check"><input type="checkbox" id="chkAutoFillUid" checked /> Auto-fill UID on next RFID scan</label>
+                <label class="inline-check"><input type="checkbox" id="chkRequirePin" /> Require secondary Card PIN on booking</label>
+                <button type="submit" class="btn btn-primary">Save / Register RFID Card</button>
+              </form>
+              <hr />
+              <form id="customerForm" class="form-stack">
+                <h4>Quick Add Customer</h4>
+                <label>Full Name <input type="text" id="custName" required /></label>
+                <label>Phone <input type="text" id="custPhone" required /></label>
+                <label>Email <input type="email" id="custEmail" /></label>
+                <button type="submit" class="btn btn-outline">Add Customer</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <h3>Registered RFID Cards</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>ID</th><th>UID</th><th>Label</th><th>Customer</th><th>Status</th><th>Last Scan</th><th>Actions</th></tr>
+                  </thead>
+                  <tbody id="rfidCardsBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TICKETS PAGE -->
+        <section id="page-tickets" class="page hidden">
+          <div class="page-head">
+            <h2>Digital Ticket Preview &amp; PDF Export</h2>
+            <button id="refreshTicketsBtn" class="btn btn-outline">Refresh</button>
+          </div>
+          <div class="split-2">
+            <div class="card">
+              <h3>Bookings</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Booking ID</th><th>Customer</th><th>Movie</th><th>Seats</th><th>Status</th></tr></thead>
+                  <tbody id="ticketBookingsBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <div id="printableTicket" class="ticket-box">
+                <div class="ticket-head">
+                  <strong>SMART CINEMA E-TICKET</strong>
+                  <span>RFID Verified Entry Pass</span>
+                </div>
+                <div class="ticket-body">
+                  <div><span>Booking ID:</span><strong id="tBookingId">-</strong></div>
+                  <div><span>Customer Name:</span><strong id="tCustomer">-</strong></div>
+                  <div><span>Movie Name:</span><strong id="tMovie">-</strong></div>
+                  <div><span>Show Time:</span><strong id="tShowTime">-</strong></div>
+                  <div><span>Seat Number(s):</span><strong id="tSeats">-</strong></div>
+                  <div><span>Ticket Price:</span><strong id="tPrice">-</strong></div>
+                  <div><span>Booking Date:</span><strong id="tDate">-</strong></div>
+                  <div><span>RFID Verification:</span><strong id="tRfidStatus">-</strong></div>
+                  <div><span>RFID Card UID:</span><strong id="tRfidUid">-</strong></div>
+                </div>
+              </div>
+              <div class="btn-row" style="margin-top: 12px; justify-content: flex-end;">
+                <button id="printTicketBtn" class="btn btn-outline">Print Ticket</button>
+                <button id="downloadPdfBtn" class="btn btn-primary">Download PDF Ticket</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- REPORTS PAGE -->
+        <section id="page-reports" class="page hidden">
+          <div class="page-head">
+            <h2>Booking &amp; Sales Reports</h2>
+            <button id="refreshReportsBtn" class="btn btn-outline">Refresh</button>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-card border-green"><span>Total Ticket Sales</span><strong id="repSales">Rs. 0.00</strong></div>
+            <div class="kpi-card border-blue"><span>Confirmed Bookings</span><strong id="repCount">0</strong></div>
+            <div class="kpi-card border-sky"><span>Total Seats Sold</span><strong id="repSeats">0</strong></div>
+          </div>
+          <div class="split-2">
+            <div class="card">
+              <h3>Daily Bookings</h3>
+              <table>
+                <thead><tr><th>Date</th><th>Bookings</th><th>Seats</th><th>Revenue</th></tr></thead>
+                <tbody id="repDailyBody"></tbody>
+              </table>
+            </div>
+            <div class="card">
+              <h3>Movie-wise Bookings</h3>
+              <table>
+                <thead><tr><th>Movie</th><th>Language</th><th>Bookings</th><th>Seats</th><th>Revenue</th></tr></thead>
+                <tbody id="repMovieBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card" style="margin-top: 16px;">
+            <h3>Payment Reports</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>ID</th><th>Booking ID</th><th>Customer</th><th>Method</th><th>Status</th><th>Txn Ref</th><th>Amount</th><th>Date</th></tr></thead>
+                <tbody id="repPaymentsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

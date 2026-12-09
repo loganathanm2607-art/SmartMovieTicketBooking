@@ -47,6 +47,11 @@ public class AppConfig {
     }
 
     public static String get(String key, String defaultValue) {
+        String envKey = key.toUpperCase().replace('.', '_');
+        String envVal = System.getenv(envKey);
+        if (envVal != null && !envVal.isEmpty()) {
+            return envVal;
+        }
         return props.getProperty(key, defaultValue);
     }
 
