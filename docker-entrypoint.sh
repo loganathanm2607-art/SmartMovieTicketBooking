@@ -23,12 +23,12 @@ if [ -z "$DB_HOST" ]; then
     --performance-schema=OFF \
     --skip-name-resolve &
 
-  # Wait up to 30s for MariaDB TCP port 3306 to accept connections
+  # Wait up to 30s for MariaDB Unix socket to become ready
   i=0
-  while ! mariadb-admin ping --protocol=tcp --host=127.0.0.1 --port=3306 --silent 2>/dev/null; do
+  while ! mariadb-admin --socket=/run/mysqld/mysqld.sock ping --silent 2>/dev/null; do
     i=$((i + 1))
     if [ "$i" -ge 30 ]; then
-      echo "[Entrypoint] MariaDB failed to start within 30s"
+      echo "[Entrypoint] MariaDB socket failed to start within 30s"
       exit 1
     fi
     sleep 1
@@ -38,10 +38,15 @@ if [ -z "$DB_HOST" ]; then
   mariadb --socket=/run/mysqld/mysqld.sock -u root <<'SQL'
 CREATE USER IF NOT EXISTS 'smartmovie'@'127.0.0.1' IDENTIFIED VIA mysql_native_password USING PASSWORD('smartmovie123');
 CREATE USER IF NOT EXISTS 'smartmovie'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('smartmovie123');
+CREATE USER IF NOT EXISTS 'smartmovie'@'%' IDENTIFIED VIA mysql_native_password USING PASSWORD('smartmovie123');
 GRANT ALL PRIVILEGES ON *.* TO 'smartmovie'@'127.0.0.1' WITH GRANT OPTION;
 GRANT ALL PRIVILEGES ON *.* TO 'smartmovie'@'localhost' WITH GRANT OPTION;
+GRANT ALL PRIVILEGES ON *.* TO 'smartmovie'@'%' WITH GRANT OPTION;
 FLUSH PRIVILEGES;
 SQL
+
+  # Verify TCP 127.0.0.1:3306 connection succeeds
+  mariadb-admin --protocol=tcp --host=127.0.0.1 --port=3306 -usmartmovie -psmartmovie123 ping --silent
 
   export DB_HOST=127.0.0.1
   export DB_PORT=3306
